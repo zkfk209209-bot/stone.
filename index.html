@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>돌다리 건너기 게임</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    font-family: 'Arial', sans-serif;
+    background: linear-gradient(#87cefa, #8fd0ea);
+  }
+
+  h1 {
+    text-align: center;
+    font-size: 32px;
+    margin: 15px 0;
+    color: #2c3e50;
+  }
+
+  .game-container {
+    position: relative;
+    width: 100%;
+    height: 90vh;
+    overflow: hidden;
+  }
+
+  /* 배경: 위/아래 육지 + 연못 */
+  .land {
+    position: absolute;
+    width: 100%;
+    height: 100px;
+    background: #4CAF50;
+    z-index: 1;
+  }
+  .land.top { top: 0; }
+  .land.bottom { bottom: 0; }
+
+  .pond {
+    position: absolute;
+    top: 100px;
+    bottom: 100px;
+    width: 100%;
+    background: linear-gradient(#6ec6ff, #4aa3df);
+    overflow: hidden;
+  }
+
+  /* 물결 효과 */
+  .wave {
+    position: absolute;
+    width: 200%;
+    height: 100%;
+    background: radial-gradient(circle at 10% 20%, rgba(255,255,255,0.3), transparent 20%),
+                radial-gradient(circle at 60% 80%, rgba(255,255,255,0.3), transparent 20%);
+    background-size: 200px 200px;
+    animation: waveMove 6s linear infinite;
+    opacity: 0.4;
+  }
+  @keyframes waveMove {
+    from { transform: translateX(0); }
+    to { transform: translateX(-200px); }
+  }
+
+  /* 돌다리 */
+  .bridge {
+    position: absolute;
+    top: 150px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: grid;
+    grid-template-columns: repeat(5, 120px);
+    grid-template-rows: repeat(2, 80px);
+    gap: 30px 40px;
+    z-index: 2;
+  }
+
+  .stone {
+    width: 120px;
+    height: 80px;
+    background: radial-gradient(circle at 30% 30%, #dcdcdc, #8a8a8a);
+    border-radius: 60% 40% 70% 50% / 50% 60% 40% 70%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    cursor: pointer;
+    transition: transform 0.3s, background 0.3s;
+  }
+
+  .stone:hover {
+    transform: translateY(-5px);
+  }
+
+  .stone.crack {
+    background: #666;
+    animation: crack 0.6s forwards;
+  }
+
+  @keyframes crack {
+    50% { transform: scale(1.05) rotate(5deg); background: #444; }
+    100% { transform: scale(0.7) translateY(100px); opacity: 0; }
+  }
+
+  /* 아이 */
+  .kid {
+    position: absolute;
+    bottom: 100px;
+    left: 50px;
+    width: 70px;
+    height: 120px;
+    z-index: 3;
+    transition: left 1s linear, bottom 1s linear;
+  }
+
+  .kid svg { width: 100%; height: 100%; }
+
+  .walk {
+    animation: walkMove 0.5s steps(2) infinite;
+  }
+
+  @keyframes walkMove {
+    from { transform: translateY(0); }
+    to { transform: translateY(-5px); }
+  }
+
+  .fall {
+    animation: fallDown 1s forwards;
+  }
+
+  @keyframes fallDown {
+    to { transform: translateY(300px) rotate(45deg); opacity: 0; }
+  }
+
+  /* 문제 표시 */
+  .hud {
+    position: absolute;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 50px;
+    z-index: 4;
+    font-size: 18px;
+    color: #fff;
+    font-weight: bold;
+    text-shadow: 1px 1px 3px #000;
+  }
+
+  .message {
+    position: absolute;
+    top: 45%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 48px;
+    font-weight: bold;
+    color: #fff;
+    text-shadow: 2px 2px 5px #000;
+    display: none;
+    z-index: 5;
+  }
+</style>
+</head>
+<body>
+  <h1>돌다리 건너기 게임</h1>
+  <div class="game-container">
+    <div class="land top"></div>
+    <div class="pond">
+      <div class="wave"></div>
+    </div>
+    <div class="land bottom"></div>
+
+    <div class="bridge"></div>
+
+    <div class="hud">
+      <div id="word">Word: -</div>
+      <div id="timer">Time: 60s</div>
+      <div id="score">0 / 5</div>
+    </div>
+
+    <div class="kid" id="kid">
+      <svg viewBox="0 0 100 150">
+        <!-- 얼굴 -->
+        <circle cx="50" cy="30" r="18" fill="#ffd1a4" />
+        <circle cx="42" cy="27" r="2" fill="#000" />
+        <circle cx="58" cy="27" r="2" fill="#000" />
+        <path d="M43 36 Q50 42 57 36" stroke="#c46" stroke-width="2" fill="none"/>
+        <!-- 몸통 -->
+        <rect x="35" y="48" width="30" height="45" fill="#4287f5" rx="6"/>
+        <!-- 팔 -->
+        <rect x="25" y="55" width="10" height="10" fill="#ffd1a4" rx="4"/>
+        <rect x="65" y="55" width="10" height="10" fill="#ffd1a4" rx="4"/>
+        <!-- 다리 -->
+        <rect x="38" y="93" width="8" height="30" fill="#333"/>
+        <rect x="54" y="93" width="8" height="30" fill="#333"/>
+      </svg>
+    </div>
+
+    <div class="message" id="message">Clear!!</div>
+  </div>
+
+<script>
+const bridge = document.querySelector('.bridge');
+const kid = document.getElementById('kid');
+const wordEl = document.getElementById('word');
+const timerEl = document.getElementById('timer');
+const scoreEl = document.getElementById('score');
+const messageEl = document.getElementById('message');
+
+let time = 60;
+let timer;
+let currentIndex = 0;
+let score = 0;
+let isAnimating = false;
+
+const WORD_POOL = [
+  ["apple", "사과"], ["run", "달리다"], ["book", "책"], ["blue", "파란"], ["happy", "행복한"],
+  ["dog", "개"], ["cat", "고양이"], ["water", "물"], ["tree", "나무"], ["sun", "태양"],
+];
+
+function getRandomQuestions() {
+  const shuffled = [...WORD_POOL].sort(() => 0.5 - Math.random());
+  return shuffled.slice(0, 5);
+}
+
+let questions = getRandomQuestions();
+
+/* 돌다리 생성 */
+function createBridge() {
+  bridge.innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    const col = document.createElement('div');
+    col.classList.add('col');
+
+    const wrong = document.createElement('div');
+    wrong.classList.add('stone');
+    wrong.textContent = "???";
+
+    const correct = document.createElement('div');
+    correct.classList.add('stone');
+    correct.textContent = questions[i][1];
+
+    wrong.dataset.correct = 'false';
+    correct.dataset.correct = 'true';
+    wrong.dataset.col = correct.dataset.col = i;
+
+    wrong.addEventListener('click', stoneClick);
+    correct.addEventListener('click', stoneClick);
+
+    // 각 문제의 정답은 2행 (아래줄)
+    col.appendChild(wrong);
+    col.appendChild(correct);
+    bridge.appendChild(col);
+  }
+}
+
+/* 돌 클릭 시 처리 */
+function stoneClick(e) {
+  if (isAnimating) return;
+  const stone = e.currentTarget;
+  const col = parseInt(stone.dataset.col);
+
+  if (col !== currentIndex) return; // 현재 열만 선택 가능
+
+  const rect = stone.getBoundingClientRect();
+  const kidRect = kid.getBoundingClientRect();
+  const targetLeft = rect.left + rect.width / 2 - kidRect.width / 2;
+
+  kid.classList.add('walk');
+  isAnimating = true;
+
+  kid.style.left = `${targetLeft}px`;
+  kid.style.bottom = `${window.innerHeight - rect.bottom + 10}px`;
+
+  setTimeout(() => {
+    kid.classList.remove('walk');
+    isAnimating = false;
+
+    if (stone.dataset.correct === 'true') {
+      score++;
+      scoreEl.textContent = `${score} / 5`;
+      currentIndex++;
+
+      if (currentIndex < 5) {
+        wordEl.textContent = `Word: ${questions[currentIndex][0]}`;
+      } else {
+        kid.style.left = `${window.innerWidth - 120}px`;
+        showMessage("Clear!!");
+        clearInterval(timer);
+      }
+    } else {
+      stone.classList.add('crack');
+      kid.classList.add('fall');
+      showMessage("물에 빠졌습니다! 다시 시작하세요");
+      clearInterval(timer);
+    }
+  }, 1000);
+}
+
+/* 메시지 표시 */
+function showMessage(text) {
+  messageEl.textContent = text;
+  messageEl.style.display = 'block';
+  setTimeout(() => {
+    messageEl.addEventListener('click', restartGame, { once: true });
+  }, 500);
+}
+
+/* 타이머 */
+function startTimer() {
+  timer = setInterval(() => {
+    time--;
+    timerEl.textContent = `Time: ${time}s`;
+    if (time <= 0) {
+      clearInterval(timer);
+      showMessage("시간 초과!");
+    }
+  }, 1000);
+}
+
+/* 게임 초기화 */
+function initGame() {
+  time = 60;
+  currentIndex = 0;
+  score = 0;
+  isAnimating = false;
+  kid.classList.remove('fall');
+  kid.style.left = '50px';
+  kid.style.bottom = '100px';
+  messageEl.style.display = 'none';
+  questions = getRandomQuestions();
+  createBridge();
+  wordEl.textContent = `Word: ${questions[0][0]}`;
+  timerEl.textContent = `Time: 60s`;
+  scoreEl.textContent = `0 / 5`;
+  clearInterval(timer);
+  startTimer();
+}
+
+/* 재시작 */
+function restartGame() {
+  initGame();
+}
+
+initGame();
+</script>
+</body>
+</html>
